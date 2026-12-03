@@ -29,7 +29,7 @@ export default function Courses() {
         </div>
       )}
       <div className="note">Online search: OpenStreetMap{src.data?.golfcourseapi ? ' and GolfCourseAPI' : ''}. {src.data && !src.data.golfcourseapi ? 'GolfCourseAPI is not connected.' : ''}</div>
-      {find && <CoursePicker onClose={() => setFind(false)} onPick={() => reload()} />}
+      {find && <CoursePicker backLabel="Courses" onClose={() => setFind(false)} onPick={() => reload()} />}
       {edit && <CourseEditor course={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
     </>
   )
