@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { backFrom, useHeader } from '../components/Shell'
 import { api } from '../lib/api'
 import { floater } from '../lib/floater'
@@ -48,6 +48,14 @@ export default function RoundNew() {
     setCount(n)
     setHoles((hs) => hs.map((h, i) => (i < c.holes.length ? { ...h, par: c.holes[i].par } : h)))
   }
+  const [params, setParams] = useSearchParams()
+  // Back from a scorecard photo: pick the course that was just saved.
+  useEffect(() => {
+    const id = params.get('course')
+    if (!id) return
+    api.courses('').then((all) => { const c = all.find((x) => x.id === id); if (c) usePicked(c) }).catch(() => {})
+    const next = new URLSearchParams(params); next.delete('course'); setParams(next, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <div className="card">
@@ -93,7 +101,7 @@ export default function RoundNew() {
         ))}
         <div className="note">Greens in regulation are worked out from score and putts.</div>
       </div>
-      {picking && <CoursePicker onClose={() => setPicking(false)} onPick={usePicked} />}
+      {picking && <CoursePicker backLabel="Log round" onClose={() => setPicking(false)} onPick={usePicked} />}
     </>
   )
 }

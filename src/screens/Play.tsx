@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { backFrom, useHeader } from '../components/Shell'
 import { CoursePicker } from '../components/CoursePicker'
 import { DistanceChart } from '../components/DistanceChart'
 import { Sheet } from '../components/Sheet'
+import { api } from '../lib/api'
 import { floater } from '../lib/floater'
 import { submitRound } from '../lib/outbox'
 import { stashRound } from './RoundSummary'
@@ -36,6 +37,14 @@ export default function Play() {
   const [saving, setSaving] = useState(false)
   const [pick, setPick] = useState<{ course: Course; tee: string | null } | null>(null)
   const [grid, setGrid] = useState(false)
+  const [params, setParams] = useSearchParams()
+  // Back from a scorecard photo: pick the course that was just saved.
+  useEffect(() => {
+    const id = params.get('course')
+    if (!id) return
+    api.courses('').then((all) => { const c = all.find((x) => x.id === id); if (c) setPick({ course: c, tee: c.tees[0]?.name ?? null }) }).catch(() => {})
+    const next = new URLSearchParams(params); next.delete('course'); setParams(next, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useHeader({ title: s ? (done ? 'Round done' : `Hole ${s.idx + 1}`) : 'Play a round', back, right: s && !done ? <button className="iconbtn" style={{ fontWeight: 600 }} onClick={() => setGrid(true)}>All holes</button> : undefined }, [s?.idx, done, !!s])
 
   if (!s) {
@@ -56,7 +65,7 @@ export default function Play() {
         <div style={{ padding: '4px 16px' }}>
           <button className="btn primary block" disabled={!c} style={{ minHeight: 56 }} onClick={() => c && setS(startPlay(c, pick?.tee ?? c.tees[0]?.name ?? null, c.holes.length > 9 ? 18 : 9))}>Start round</button>
         </div>
-        {picking && <CoursePicker onClose={() => setPicking(false)} onPick={(course) => setPick({ course, tee: course.tees[0]?.name ?? null })} />}
+        {picking && <CoursePicker backLabel="Play" onClose={() => setPicking(false)} onPick={(course) => setPick({ course, tee: course.tees[0]?.name ?? null })} />}
       </>
     )
   }

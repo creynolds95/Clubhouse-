@@ -6,21 +6,13 @@ import { floater } from '../lib/floater'
 import { useData } from '../lib/useData'
 import type { Course, CourseHole, CourseTee } from '../../shared/types'
 import { checkCard, flaggedCells, type CardRead, type CardTee } from '../../shared/scorecard'
+import { safePath, shrink } from '../lib/photo'
 
 const num = (v: string) => (v === '' ? null : parseInt(v.replace(/\D/g, ''), 10) || null)
 const dec = (v: string) => (v === '' ? undefined : Number(v.replace(/[^\d.]/g, '')) || undefined)
 const PLACEHOLDER = 'New course'
 /** Photos are kept under one key per course now; older ones were per tee. */
 const PHOTO_TEE = ''
-
-/** Shrink a phone photo to a 1600px JPEG so it uploads quickly on course Wi-Fi or cell. */
-async function shrink(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file)
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k)
-  cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height)
-  return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that photo'))), 'image/jpeg', 0.85))
-}
 
 /** What's saved for a course, as an editable card. Printed totals aren't stored, so checks start from the yards alone. */
 function fromCourse(c: Course): CardRead {
@@ -59,6 +51,10 @@ export default function Scorecard() {
   const [showNotes, setShowNotes] = useState(false)
   const [newName, setNewName] = useState('')
   const file = useRef<HTMLInputElement>(null)
+  const readRef = useRef<(() => void) | null>(null)
+  // Where to go after Save (e.g. back into Play a round with this course picked).
+  const then = safePath(params.get('then'))
+  const autoRead = params.get('read') === '1'
 
   useEffect(() => {
     if (!course || card) return
@@ -67,6 +63,13 @@ export default function Scorecard() {
     setName(course.name); setShowNotes(!!c.notes)
     setPhoto(`/api/courses/${course.id}/scorecard?tee=${PHOTO_TEE}`)
   }, [course]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Came from the course picker with a fresh photo: read it straight away when the coach is on.
+  useEffect(() => {
+    if (!autoRead || !card || !ai.data || busy) return
+    const next = new URLSearchParams(params); next.delete('read'); setParams(next, { replace: true })
+    if (ai.data.enabled) readRef.current?.()
+  }, [autoRead, !!card, ai.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const issues = useMemo(() => (card ? checkCard(card) : []), [card])
   const flags = useMemo(() => flaggedCells(issues), [issues])
@@ -133,6 +136,7 @@ export default function Scorecard() {
     } catch (e) { floater.set({ text: (e as Error).message, busy: false, error: true }) }
     finally { setBusy(false) }
   }
+  readRef.current = readPhoto
   const save = async () => {
     setBusy(true)
     try {
@@ -152,7 +156,9 @@ export default function Scorecard() {
       const ordered = [card.tees[sel], ...card.tees.filter((_, i) => i !== sel)].filter(Boolean).map(toTee)
       await api.saveCourse({ id: course.id, name: name.trim() || course.name, city: course.city, state: course.state ?? 'TX', holes, tees: ordered, localRules: card.localRules?.trim() ?? '' })
       floater.set({ text: issues.length ? `Saved with ${issues.length} unchecked ${issues.length === 1 ? 'item' : 'items'}` : 'Scorecard saved', busy: false })
-      courses.reload(); nav(-1)
+      courses.reload()
+      if (then) nav(`${then}${then.includes('?') ? '&' : '?'}course=${course.id}`, { replace: true })
+      else nav(-1)
     } catch (e) { floater.set({ text: `Couldn't save. ${(e as Error).message}`, busy: false, error: true }); setBusy(false) }
   }
 

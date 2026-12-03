@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Sheet } from './Sheet'
 import { CourseEditor } from './CourseEditor'
 import { api } from '../lib/api'
 import { floater } from '../lib/floater'
 import { useData } from '../lib/useData'
+import { shrink } from '../lib/photo'
 import type { Course, CourseCandidate } from '../../shared/types'
 
 const TAG: Record<string, string> = { golfcourseapi: 'GolfCourseAPI', opengolf: 'OpenGolf', osm: 'OSM' }
@@ -18,8 +20,11 @@ const saveArea = (a: Area) => { try { localStorage.setItem('clubhouse.area', JSO
 const mi = (km?: number) => (km == null ? null : `${(km * 0.621).toFixed(km < 16 ? 1 : 0)} mi`)
 const rowStyle = { width: '100%', background: 'none', border: 0, borderTop: '1px solid var(--line)', textAlign: 'left', cursor: 'pointer' } as const
 
-/** Pick a saved course, find one near you or by name, or add one by hand. */
-export function CoursePicker({ onPick, onClose }: { onPick: (c: Course) => void; onClose: () => void }) {
+/** Pick a saved course, find one near you or by name, add one by hand, or start from a scorecard photo.
+ *  `backLabel` names the screen the photo flow returns to after Save (it comes back with ?course=<id>). */
+export function CoursePicker({ onPick, onClose, backLabel = 'Back' }: { onPick: (c: Course) => void; onClose: () => void; backLabel?: string }) {
+  const loc = useLocation(), nav = useNavigate()
+  const photoIn = useRef<HTMLInputElement>(null)
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
   const [adding, setAdding] = useState(false)
@@ -67,12 +72,29 @@ export function CoursePicker({ onPick, onClose }: { onPick: (c: Course) => void;
     catch (e) { floater.set({ text: `Couldn't load that course. ${(e as Error).message}`, busy: false, error: true }) }
     finally { setBusy(false) }
   }
+  // Photo first: make a placeholder course, store the photo, then open the scorecard screen to read and confirm it.
+  const fromPhoto = async (f?: File) => {
+    if (!f) return
+    setBusy(true); floater.set({ text: 'Saving photo…', busy: true })
+    try {
+      const id = await api.saveCourse({ name: q.trim() || 'New course', city: null, state: 'TX', holes: Array.from({ length: 18 }, (_, i) => ({ hole: i + 1, par: 4 })), tees: [] })
+      await api.putScorecard(id, '', await shrink(f))
+      floater.set({ text: 'Photo saved', busy: false })
+      const here = loc.pathname
+      nav(`/scorecard?${new URLSearchParams({ course: id, read: '1', then: here, from: `${backLabel}|${here}` })}`)
+    } catch (e) { floater.set({ text: `Couldn't save the photo. ${(e as Error).message}`, busy: false, error: true }); setBusy(false) }
+  }
   const savedIds = new Set(local.data?.map((c) => c.id))
   const list = online?.candidates.filter((c) => !c.savedId || !savedIds.has(c.savedId)) ?? []
 
   return (
     <>
       <Sheet title="Course" tall onClose={onClose}>
+        <input ref={photoIn} type="file" accept="image/*" hidden onChange={(e) => fromPhoto(e.target.files?.[0])} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: '12px 16px 0' }}>
+          <button className="btn" disabled={busy} onClick={() => setAdding(true)}>Add by hand</button>
+          <button className="btn" disabled={busy} onClick={() => photoIn.current?.click()}>Scorecard photo</button>
+        </div>
         <div className="field"><input placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" /></div>
         {local.data?.map((c) => (
           <button key={c.id} className="row" style={rowStyle} onClick={async () => { if (c.unverified) { setBusy(true); try { c = await api.refreshCourse(c.id) } catch { /* keep the saved card */ } setBusy(false) } onPick(c); onClose() }}>
@@ -102,7 +124,6 @@ export function CoursePicker({ onPick, onClose }: { onPick: (c: Course) => void;
         {!searching && online && !list.length && !online.errors.length && <div className="note">{searchOn ? 'Nothing found. Try fewer words, or add it by hand.' : 'No courses found here yet. Try a nearby ZIP.'}</div>}
         {!searching && online && !list.length && online.info?.length ? <div className="cap" style={{ padding: '0 16px 8px' }}>{online.info.join(' · ')}</div> : null}
         {online?.errors.map((e) => <div key={e} className="note" style={{ color: 'var(--flag)' }}>{e}</div>)}
-        <div style={{ padding: '12px 16px 0' }}><button className="btn block" onClick={() => setAdding(true)}>{q.trim().length >= 2 ? `Add “${q.trim()}” by hand` : 'Add a course by hand'}</button></div>
       </Sheet>
       {adding && <CourseEditor initialName={q.trim()} onClose={() => setAdding(false)} onSaved={(c) => { onPick(c); onClose() }} />}
     </>
