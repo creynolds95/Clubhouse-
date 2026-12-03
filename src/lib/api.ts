@@ -1,4 +1,5 @@
 import type { Course, CourseCandidate, Profile, R10Shot, Round, Swing, SwingMetrics, SwingPhase } from '../../shared/types'
+import type { CardRead } from '../../shared/scorecard'
 
 export interface Usage {
   retentionDays: number; lastCleanup: string | null
@@ -51,10 +52,10 @@ export const api = {
   geocode: (q: string) => req<{ label: string; lat: number; lon: number }>(`/courses/geocode?q=${encodeURIComponent(q)}`),
   refreshCourse: (id: string) => req<Course>(`/courses/${id}/refresh`, json('POST', {})),
   importCourse: (c: CourseCandidate) => req<Course>('/courses/import', json('POST', c)),
-  saveCourse: (c: Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees'> & { id?: string }) =>
+  saveCourse: (c: Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees'> & { id?: string; localRules?: string }) =>
     c.id ? req<void>(`/courses/${c.id}`, json('PUT', c)).then(() => c.id!) : req<{ id: string }>('/courses', json('POST', c)).then((r) => r.id),
   putScorecard: (id: string, tee: string, jpg: Blob) => req<void>(`/courses/${id}/scorecard?tee=${encodeURIComponent(tee)}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: jpg }),
-  readScorecard: (id: string, tee: string) => req<{ rows: { hole: number; par?: number; hcp?: number; yds?: number }[] }>(`/courses/${id}/scorecard/read?tee=${encodeURIComponent(tee)}`, json('POST', {})),
+  readScorecard: (id: string, tee: string) => req<CardRead>(`/courses/${id}/scorecard/read?tee=${encodeURIComponent(tee)}`, json('POST', {})),
   roundWriteup: (facts: string) => req<{ text: string }>('/ai/round-writeup', json('POST', { facts })),
   suggestions: (facts: string, deep = false) => req<{ text: string }>('/ai/suggestions', json('POST', { facts, deep })),
   coachSwing: (id: string) => req<{ feedback: string }>(`/swings/${id}/analyze`, json('POST', {})),

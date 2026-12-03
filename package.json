@@ -12,7 +12,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply clubhouse --remote",
     "deploy": "npm run build && wrangler deploy",
     "predev": "node scripts/copy-wasm.mjs",
-    "prebuild": "node scripts/copy-wasm.mjs"
+    "prebuild": "node scripts/copy-wasm.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",

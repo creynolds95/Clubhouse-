@@ -88,8 +88,14 @@ export interface R10Shot {
   swingId?: string
 }
 
-export interface CourseHole { hole: number; par: number; hcp?: number }
-export interface CourseTee { name: string; rating?: number; slope?: number; totalYards?: number; yards?: number[] }
+export interface CourseHole {
+  hole: number; par: number; hcp?: number
+  /** Women's par / handicap when the scorecard prints them separately. */
+  parW?: number; hcpW?: number
+  /** Short note printed on the scorecard for this hole, e.g. "OB left". */
+  note?: string
+}
+export interface CourseTee { name: string; rating?: number; slope?: number; ratingW?: number; slopeW?: number; totalYards?: number; yards?: number[] }
 export interface Course {
   id: string
   name: string
@@ -98,6 +104,8 @@ export interface Course {
   source: 'manual' | 'osm' | 'golfcourseapi' | 'opengolf'
   holes: CourseHole[]
   tees: CourseTee[]
+  /** Local rules printed on the scorecard. */
+  localRules?: string
   /** True when pars came from a source that may be incomplete. Shown as "check pars". */
   unverified?: boolean
 }
