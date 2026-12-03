@@ -4,10 +4,11 @@ import { call, logCall, type Source } from './outbound'
 
 export interface CourseEnv { DB: D1Database; GOLF_COURSE_API_KEY?: string }
 
-type Row = { id: string; name: string; city: string | null; state: string | null; source: string; holes: string; tees: string; unverified: number }
+type Row = { id: string; name: string; city: string | null; state: string | null; source: string; holes: string; tees: string; unverified: number; local_rules?: string | null }
 export const toCourse = (r: Row): Course => ({
   id: r.id, name: r.name, city: r.city, state: r.state, source: r.source as Course['source'],
   holes: JSON.parse(r.holes), tees: JSON.parse(r.tees), unverified: !!r.unverified,
+  ...(r.local_rules ? { localRules: r.local_rules } : {}),
 })
 
 const GCA = 'https://api.golfcourseapi.com/v1'

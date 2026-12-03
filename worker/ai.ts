@@ -1,5 +1,6 @@
 import type { Profile, Swing } from '../shared/types'
 import { call } from './outbound'
+import { CARD_PROMPT, cleanRead, type CardRead } from '../shared/scorecard'
 
 /**
  * Coach interface. OFF until the final "turn it on" step. Two switches, both required:
@@ -163,23 +164,18 @@ async function claude(env: AiEnv, kind: AiKind, purpose: string, system: string,
 
 const STYLE = 'Write plainly for a golfer with a single-digit to mid-handicap game. No praise or filler. Short sentences. Practical, specific, and tied to the numbers given. Never invent numbers that are not in the data.'
 
-/** Read a scorecard photo into per-hole par, handicap and yardage. The player reviews the result before saving. */
-export async function readScorecardPhoto(env: AiEnv, jpeg: ArrayBuffer, tee: string): Promise<{ rows: { hole: number; par?: number; hcp?: number; yds?: number }[] }> {
-  const text = await claude(env, 'routine', 'scorecard photo', 'You read golf scorecards. Reply with JSON only.', [
-    imageBlock(jpeg),
-    { type: 'text', text: `This is a golf scorecard photo. Extract the rows for the ${tee ? `"${tee}" tees` : 'tees shown'}. Reply with JSON only, no prose: {"rows":[{"hole":1,"par":4,"hcp":7,"yds":372}, ...]}. Use hole numbers 1 to 18 (or 1 to 9). Leave out any value you cannot read clearly instead of guessing. Skip total and in/out columns.` },
-  ], 1200)
-  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
-  let parsed: { rows?: { hole?: number; par?: number; hcp?: number; yds?: number }[] }
-  try { parsed = JSON.parse(json) } catch { throw new CoachBlocked("Couldn't make sense of that photo. Try a flatter, closer shot.") }
-  const rows = (parsed.rows ?? []).flatMap((r) => {
-    const hole = Number(r.hole)
-    if (!Number.isInteger(hole) || hole < 1 || hole > 18) return []
-    const par = Number(r.par), hcp = Number(r.hcp), yds = Number(r.yds)
-    return [{ hole, ...(par >= 3 && par <= 6 ? { par } : {}), ...(hcp >= 1 && hcp <= 18 ? { hcp } : {}), ...(yds >= 60 && yds <= 800 ? { yds } : {}) }]
-  })
-  if (!rows.length) throw new CoachBlocked("Couldn't find hole rows in that photo.")
-  return { rows }
+/**
+ * Pre-round scorecard import: read the printed layout (every tee row, par, handicap, women's rows, hole notes, local rules)
+ * from a photo of a blank card. Handwriting is ignored. The player checks it against the card's own totals before saving.
+ */
+export async function readScorecardPhoto(env: AiEnv, jpeg: ArrayBuffer): Promise<CardRead> {
+  // ~4 tee rows x 18 holes plus par, handicap, notes and rules fits well inside 3k tokens.
+  const text = await claude(env, 'routine', 'scorecard photo', 'You read golf scorecards. Reply with JSON only.', [imageBlock(jpeg), { type: 'text', text: CARD_PROMPT }], 3000)
+  let parsed: unknown
+  try { parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) } catch { throw new CoachBlocked("Couldn't make sense of that photo. Try a flatter, closer shot.") }
+  const card = cleanRead(parsed)
+  if (!card.tees.length && !card.par.some((p) => p != null)) throw new CoachBlocked("Couldn't find a scorecard in that photo. Lay it flat, fill the frame, and try again.")
+  return card
 }
 
 /** After-round write-up from the round's own numbers (Haiku). */

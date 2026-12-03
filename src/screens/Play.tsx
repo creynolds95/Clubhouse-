@@ -50,6 +50,7 @@ export default function Play() {
             <div className="field"><span className="label">Tees you're playing</span>
               <div className="chips">{c.tees.map((t) => <button key={t.name} className="chip" aria-pressed={pick?.tee === t.name} onClick={() => setPick({ course: c, tee: t.name })}>{t.name}{t.totalYards ? ` · ${t.totalYards.toLocaleString()}` : ''}</button>)}</div></div>
           )}
+          {c?.localRules && <div className="card"><h2>Local rules</h2><div className="note" style={{ paddingTop: 0, whiteSpace: 'pre-wrap' }}>{c.localRules}</div></div>}
           {c && !c.tees.some((t) => t.yards?.some(Boolean)) && <div className="note">No hole yardages for this course yet. Scores still work. <Link to={`/scorecard?course=${c.id}&from=Play|/play`} style={{ textDecoration: 'underline' }}>Add the scorecard</Link></div>}
         </div>
         <div style={{ padding: '4px 16px' }}>
@@ -62,6 +63,7 @@ export default function Play() {
 
   const h = s.holes[s.idx]
   const hcp = s.course.holes[s.idx]?.hcp
+  const note = s.course.holes[s.idx]?.note
   const yds = holeYards(s, s.idx)
   const set = (patch: Partial<HoleScore>) => setS({ ...s, holes: s.holes.map((x, i) => (i === s.idx ? { ...x, ...patch } : x)) })
   const go = (i: number) => setS({ ...s, idx: Math.max(0, Math.min(s.count - 1, i)) })
@@ -126,6 +128,7 @@ export default function Play() {
         <div>
           <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>Par {h.par}</div>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>{[yds ? `${yds} yd` : 'No yardage', hcp && `Hcp ${hcp}`].filter(Boolean).join(' · ')}</div>
+          {note && <div style={{ fontSize: 13, color: 'var(--accent)', marginTop: 2 }}>{note}</div>}
         </div>
         <div style={{ textAlign: 'right' }}><div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, color: !running ? 'var(--muted)' : rel > 0 ? 'var(--c-clay)' : rel < 0 ? 'var(--c-green)' : 'var(--text)' }}>{running ?? '—'}</div><div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>{playedHoles.length ? `${total} · through ${playedHoles.length}` : 'no scores yet'}</div></div>
       </div>

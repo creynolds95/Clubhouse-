@@ -221,6 +221,7 @@ app.delete('/r10/sessions/:date', async (c) => {
 })
 
 // ---- Courses ----
+const rulesText = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 1500) : null)
 const validHoles = (h: unknown): h is Course['holes'] =>
   Array.isArray(h) && (h.length === 9 || h.length === 18) && h.every((x, i) => x && x.hole === i + 1 && Number.isInteger(x.par) && x.par >= 3 && x.par <= 6)
 
@@ -257,18 +258,19 @@ app.post('/courses/import', async (c) => {
   catch (e) { return c.json({ error: (e as Error).message }, 502) }
 })
 app.post('/courses', async (c) => {
-  const b = await c.req.json<Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees'>>()
+  const b = await c.req.json<Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees' | 'localRules'>>()
   if (!b.name?.trim() || !validHoles(b.holes)) return c.json({ error: 'A course needs a name and pars for 9 or 18 holes' }, 400)
   const id = crypto.randomUUID()
-  await c.env.DB.prepare('INSERT INTO courses (id, name, city, state, source, holes, tees) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, b.name.trim(), b.city ?? null, b.state ?? null, 'manual', JSON.stringify(b.holes), JSON.stringify(b.tees ?? [])).run()
+  await c.env.DB.prepare('INSERT INTO courses (id, name, city, state, source, holes, tees, local_rules) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, b.name.trim(), b.city ?? null, b.state ?? null, 'manual', JSON.stringify(b.holes), JSON.stringify(b.tees ?? []), rulesText(b.localRules)).run()
   return c.json({ id }, 201)
 })
 app.put('/courses/:id', async (c) => {
-  const b = await c.req.json<Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees'>>()
+  const b = await c.req.json<Pick<Course, 'name' | 'city' | 'state' | 'holes' | 'tees' | 'localRules'>>()
   if (!b.name?.trim() || !validHoles(b.holes)) return c.json({ error: 'A course needs a name and pars for 9 or 18 holes' }, 400)
-  await c.env.DB.prepare('UPDATE courses SET name = ?, city = ?, state = ?, holes = ?, tees = ?, unverified = 0 WHERE id = ?')
-    .bind(b.name.trim(), b.city ?? null, b.state ?? null, JSON.stringify(b.holes), JSON.stringify(b.tees ?? []), c.req.param('id')).run()
+  // localRules left out of the body keeps what's stored (older screens don't send it).
+  await c.env.DB.prepare('UPDATE courses SET name = ?, city = ?, state = ?, holes = ?, tees = ?, unverified = 0, local_rules = CASE WHEN ? THEN ? ELSE local_rules END WHERE id = ?')
+    .bind(b.name.trim(), b.city ?? null, b.state ?? null, JSON.stringify(b.holes), JSON.stringify(b.tees ?? []), b.localRules !== undefined ? 1 : 0, rulesText(b.localRules), c.req.param('id')).run()
   return c.body(null, 204)
 })
 // ---- Scorecard photos (kept so the card can be re-checked; reading them needs the AI step) ----
@@ -290,7 +292,7 @@ app.post('/courses/:id/scorecard/read', async (c) => {
   if (!aiStatus(c.env).enabled) return c.json({ error: 'The coach is off.' }, 503)
   const obj = await c.env.MEDIA.get(cardKey(c.req.param('id'), c.req.query('tee') ?? ''))
   if (!obj) return c.json({ error: 'Save the photo first.' }, 404)
-  return coachJson(c, async () => readScorecardPhoto(c.env, await obj.arrayBuffer(), c.req.query('tee') ?? ''))
+  return coachJson(c, async () => readScorecardPhoto(c.env, await obj.arrayBuffer()))
 })
 app.delete('/courses/:id', async (c) => {
   const id = c.req.param('id')
